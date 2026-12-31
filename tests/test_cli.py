@@ -44,3 +44,17 @@ def test_train_reports_and_saves(
 def test_train_needs_the_kind_of_data(transactions_file: Path) -> None:
     with pytest.raises(SystemExit):
         main(["train", str(transactions_file)])
+
+
+def test_explain_shows_reasons(
+    tmp_path: Path, transactions_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    models = tmp_path / "models"
+    main(["train", str(transactions_file), "--source", "synthetic", "--models", str(models)])
+    capsys.readouterr()
+    folder = next(models.iterdir())
+    assert main(["explain", str(folder), str(transactions_file), "--top", "2"]) == 0
+    output = capsys.readouterr().out
+    assert output.count("it really was") == 2
+    assert "of genuine payments" in output
+    assert main(["explain", str(folder), str(transactions_file), "--top", "0"]) == 1

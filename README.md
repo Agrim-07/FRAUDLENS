@@ -8,8 +8,8 @@ Finds suspicious card payments and says **why** each one was flagged, in plain w
 |---|---|
 | Load, check, hash and split the data by time | done |
 | Train, compare and save models | done |
-| Explain a flag with its top 3 reasons | next |
-| Scoring API | planned |
+| Explain a flag with its top 3 reasons | done |
+| Scoring API | next |
 | Dashboard of precision, recall and cost | planned |
 | Results on the real dataset | planned |
 
@@ -35,6 +35,8 @@ pip install -e ".[dev]"
 fraudlens make-synthetic
 fraudlens describe data\synthetic.csv
 fraudlens train data\synthetic.csv --source synthetic
+# use the folder name that train printed
+fraudlens explain models\logistic-7c6b35b576e0 data\synthetic.csv --top 3
 ```
 
 ## Test it
@@ -65,6 +67,25 @@ newest 20%. A random split would let it learn from payments made after the ones 
 The model is saved in `models/<name>-<start of the data hash>/` with its metadata. It is refused later if
 the file was changed or if another scikit-learn version is installed. Load only models you trained
 yourself: a joblib file can run code while it loads.
+
+## How a flag is explained
+
+Every score is split into **SHAP values**: how much each feature pushed it up or down. The three strongest
+pushes towards fraud become sentences, for example:
+
+```
+FLAG  score 0.993
+  - The anonymised signal V17 (-3.67) is lower than about 99% of genuine payments.
+  - The anonymised signal V14 (-3.23) is lower than about 99% of genuine payments.
+  - The anonymised signal V11 (4.22) is higher than almost all genuine payments.
+```
+
+The dataset hides what V1 to V28 mean, so the text says so instead of guessing. The SHAP code is written by
+hand in `explain.py`. Tests check that the shares add up to the exact model score, and that the tree version
+equals the textbook Shapley formula. For the boosted trees (150 trees, 2,368 leaves) one explanation took
+about 32 ms on the build machine.
+
+A reason describes what the *model* used. It is not proof of fraud and not a cause.
 
 ## Results
 

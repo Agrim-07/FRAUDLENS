@@ -15,6 +15,7 @@ from fraudlens.candidates import CANDIDATES, Candidate
 from fraudlens.costs import CostPolicy, ThresholdCurve, threshold_curve
 from fraudlens.evaluation import Metrics, evaluate, pr_auc
 from fraudlens.features import build_features
+from fraudlens.reference import ReferenceProfile
 from fraudlens.schema import AMOUNT, LABEL
 from fraudlens.split import TimeSplit
 
@@ -28,6 +29,7 @@ class TrainingResult:
     validation_pr_auc: dict[str, float]  # every candidate, so the choice can be checked
     test_metrics: Metrics
     test_curve: ThresholdCurve
+    reference: ReferenceProfile
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ def train(
     threshold = validation_curve.cheapest_threshold(policy)
 
     test_scores = score(best.model, split.test)
+    genuine = split.train[split.train[LABEL] == 0]
     return TrainingResult(
         name=best.name,
         model=best.model,
@@ -67,6 +70,7 @@ def train(
             policy,
         ),
         test_curve=_curve(split.test, test_scores),
+        reference=ReferenceProfile.from_genuine(build_features(genuine)),
     )
 
 

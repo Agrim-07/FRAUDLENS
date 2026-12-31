@@ -1,18 +1,19 @@
-"""Command line of FraudLens: make or check data, and train a model."""
+"""Command line of FraudLens: make or check data, train a model, explain its flags."""
 
 import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from fraudlens.artifact import save_model
+from fraudlens.artifact import load_model, save_model
 from fraudlens.costs import CostPolicy
 from fraudlens.data import load_dataset
 from fraudlens.errors import FraudLensError
 from fraudlens.schema import AMOUNT, LABEL
+from fraudlens.scorer import FraudScorer
 from fraudlens.split import split_by_time
 from fraudlens.synthetic import make_transactions
-from fraudlens.training import TrainingResult, train
+from fraudlens.training import TrainingResult, score, train
 
 DEFAULT_SYNTHETIC = Path("data/synthetic.csv")
 DEFAULT_MODELS = Path("models")
@@ -53,6 +54,12 @@ def _build_parser() -> argparse.ArgumentParser:
     training.add_argument("--missed-fraud-fee", type=float, default=CostPolicy.missed_fraud_fee)
     training.add_argument("--models", type=Path, default=DEFAULT_MODELS)
     training.set_defaults(run=_train)
+
+    explain = commands.add_parser("explain", help="show the most suspicious payments and why")
+    explain.add_argument("model", type=Path, help="a model folder, as printed by train")
+    explain.add_argument("data", type=Path)
+    explain.add_argument("--top", type=int, default=5)
+    explain.set_defaults(run=_explain)
     return parser
 
 
@@ -97,3 +104,21 @@ def _print_result(result: TrainingResult, source: str) -> None:
     print(f"  Precision  {metrics.precision:.1%} ({metrics.false_alarms} good payments blocked)")
     print(f"  Recall     {metrics.recall:.1%} ({metrics.caught} caught, {metrics.missed} missed)")
     print(f"  Cost       {metrics.cost:,.2f} (without a model: {metrics.cost_without_model:,.2f})")
+
+
+def _explain(options: argparse.Namespace) -> None:
+    if options.top < 1:
+        raise ValueError("--top must be at least 1")
+    loaded = load_model(options.model)
+    scorer = FraudScorer(loaded)
+    newest = split_by_time(load_dataset(options.data).transactions).test
+    order = (-score(loaded.model, newest)).argsort(kind="stable")[: options.top]
+    print("Most suspicious payments of the test part:")
+    for position in order:
+        row = newest.iloc[[position]]
+        decision = scorer.decide(row)
+        action = "FLAG" if decision.flagged else "allow"
+        truth = "fraud" if row[LABEL].iloc[0] else "genuine"
+        print(f"\n{action}  score {decision.score:.3f}  (it really was: {truth})")
+        for reason in decision.reasons:
+            print(f"  - {reason.text}")

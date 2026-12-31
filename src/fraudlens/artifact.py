@@ -17,6 +17,7 @@ from sklearn.pipeline import Pipeline
 from fraudlens.data import Dataset, sha256_of_file
 from fraudlens.errors import ArtifactError
 from fraudlens.features import FEATURES
+from fraudlens.reference import ReferenceProfile
 from fraudlens.training import TrainingResult
 
 MODEL_FILE = "model.joblib"
@@ -32,6 +33,10 @@ class LoadedModel:
     @property
     def threshold(self) -> float:
         return float(self.metadata["threshold"])
+
+    @property
+    def reference(self) -> ReferenceProfile:
+        return ReferenceProfile.from_dict(self.metadata["reference"])
 
 
 def save_model(result: TrainingResult, dataset: Dataset, source: str, folder: Path) -> Path:
@@ -55,6 +60,7 @@ def save_model(result: TrainingResult, dataset: Dataset, source: str, folder: Pa
         "cost_policy": asdict(result.policy),
         "validation_pr_auc": result.validation_pr_auc,
         "test_metrics": asdict(result.test_metrics),
+        "reference": asdict(result.reference),
     }
     (target / METADATA_FILE).write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     return target
@@ -83,7 +89,7 @@ def load_model(folder: Path) -> LoadedModel:
 
 
 def _read_metadata(path: Path) -> dict[str, Any]:
-    required = {"model_sha256", "sklearn_version", "features", "threshold"}
+    required = {"model_sha256", "sklearn_version", "features", "threshold", "reference"}
     try:
         metadata = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
