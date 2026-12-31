@@ -156,3 +156,4 @@ def test_threshold_curves_match_the_test_result(client: TestClient) -> None:
         information["test_metrics"]["caught"] + information["test_metrics"]["missed"]
     )
     assert in_use["caught"] == information["test_metrics"]["caught"]
+    assert in_use["false_alarms"] == information["test_metrics"]["false_alarms"]

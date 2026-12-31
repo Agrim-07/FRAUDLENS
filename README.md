@@ -2,16 +2,13 @@
 
 Finds suspicious card payments and says **why** each one was flagged, in plain words.
 
-## Status
+On the public card fraud dataset it caught 60 of 74 frauds in the newest 20% of the payments, with a PR-AUC of
+0.790. See [Results](#results) for the price of that and the limits.
 
-| Step | State |
-|---|---|
-| Load, check, hash and split the data by time | done |
-| Train, compare and save models | done |
-| Explain a flag with its top 3 reasons | done |
-| Scoring API | done |
-| Dashboard of precision, recall and cost | done |
-| Results on the real dataset | planned |
+- Checks the data and splits it by time, so the model is judged on later payments
+- Compares four models and picks the threshold with the lowest cost
+- Explains every flag with its top 3 reasons (SHAP values)
+- Answers through an HTTP API and shows the trade-off on a dashboard
 
 ## Data
 
@@ -20,7 +17,8 @@ The project uses the public
 Download it from Kaggle and save it as `data/creditcard.csv`. It is larger than GitHub allows, so it is
 never committed.
 
-Without the file you can make synthetic data with the same columns. Results on synthetic data only show
+Without the file you can make synthetic data with the same columns:
+`fraudlens make-synthetic`, then `fraudlens train data\synthetic.csv --source synthetic`. Results on synthetic data only show
 that the code works. They say nothing about real fraud.
 
 ## Run it on Windows
@@ -32,11 +30,10 @@ py -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 
-fraudlens make-synthetic
-fraudlens describe data\synthetic.csv
-fraudlens train data\synthetic.csv --source synthetic
+fraudlens describe data\creditcard.csv
+fraudlens train data\creditcard.csv --source real
 # use the folder name that train printed
-fraudlens explain models\logistic-7c6b35b576e0 data\synthetic.csv --top 3
+fraudlens explain models\boosted-trees-balanced-76274b691b16 data\creditcard.csv --top 3
 ```
 
 ## Test it
@@ -75,23 +72,23 @@ Every score is split into **SHAP values**: how much each feature pushed it up or
 pushes towards fraud become sentences, for example:
 
 ```
-FLAG  score 0.993
-  - The anonymised signal V17 (-3.67) is lower than about 99% of genuine payments.
-  - The anonymised signal V14 (-3.23) is lower than about 99% of genuine payments.
-  - The anonymised signal V11 (4.22) is higher than almost all genuine payments.
+FLAG  score 0.999  (it really was: fraud)
+  - The anonymised signal V14 (-14.27) is lower than about 99% of genuine payments.
+  - The anonymised signal V17 (-6.63) is lower than about 99% of genuine payments.
+  - The anonymised signal V4 (6.50) is higher than almost all genuine payments.
 ```
 
 The dataset hides what V1 to V28 mean, so the text says so instead of guessing. The SHAP code is written by
 hand in `explain.py`. Tests check that the shares add up to the exact model score, and that the tree version
-equals the textbook Shapley formula. For the boosted trees (150 trees, 2,368 leaves) one explanation took
-about 32 ms on the build machine.
+equals the textbook Shapley formula. The chosen model
+has 150 trees with 2,316 leaves.
 
 A reason describes what the *model* used. It is not proof of fraud and not a cause.
 
 ## Scoring API
 
 ```powershell
-fraudlens serve models\logistic-7c6b35b576e0
+fraudlens serve models\boosted-trees-balanced-76274b691b16
 
 # in a second PowerShell window, in the same folder
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/score `
@@ -108,8 +105,9 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/score `
 Wrong input gets status 422 and the name of every wrong field. A body over 16 KB gets 413. Text, missing
 or misspelled fields, `NaN` and infinite numbers are refused.
 
-Measured with 1,000 requests one after another on the build machine (logistic model): p50 3.5 ms,
-p95 4.0 ms, p99 4.7 ms.
+Measured with 1,000 requests one after another on the build machine, score and reasons together: p50 44 ms,
+p95 50 ms, p99 61 ms with the chosen boosted trees. A logistic model answered in 3.5 ms (p50), because its
+explanation is one multiplication.
 
 ### Dashboard
 
@@ -122,15 +120,39 @@ without a gateway in front that adds both.
 
 ## Results
 
-Synthetic data only (`fraudlens make-synthetic` with its defaults, 100,000 rows, 208 frauds). The fraud
-pattern was written by hand, so these numbers show that the steps work and nothing about real fraud.
+Real dataset: 284,807 payments, 1,081 exact copies removed, 473 frauds left in 283,726 payments (0.167%).
+SHA-256 of the file: `76274b691b16a6c49d3f159c883398e03ccd6d1ee12d9d8ee38f4b4b98551a89`.
 
-| | Validation PR-AUC |
+| | PR-AUC on the validation part (57 frauds) |
 |---|---|
-| Logistic regression (chosen) | 0.492 |
-| Logistic regression, balanced | 0.412 |
-| Boosted trees | 0.349 |
-| Boosted trees, balanced | 0.285 |
+| Boosted trees, balanced (chosen) | 0.767 |
+| Logistic regression, balanced | 0.760 |
+| Boosted trees | 0.744 |
+| Logistic regression | 0.630 |
 
-Test part, 32 frauds: PR-AUC 0.511 (95% interval 0.323 to 0.698), 13 frauds caught, 19 missed, 3 good
-payments blocked, cost 2,220 instead of 3,324 without a model.
+The newest 20% (56,746 payments, 74 frauds), used once at the end:
+
+| | |
+|---|---|
+| PR-AUC | **0.790** (95% interval 0.711 to 0.867; guessing gives about 0.001) |
+| Recall | 81.1%: 60 frauds caught, 14 missed |
+| Precision | 40.3%: 89 good payments blocked |
+| Cost | 3,046 instead of 8,838 without a model |
+
+How to read this:
+
+- **Three of five flags are wrong.** That follows from the assumed costs: blocking a good payment costs 5, so
+  many false alarms are cheaper than one missed fraud. Higher costs for a false alarm give fewer of them.
+- **The two best models are almost equal.** With 57 frauds, a difference of 0.007 can be luck.
+- After the fact, a higher threshold would have been cheaper on the test part (2,753). It was not used, because
+  choosing on the test part would make the result worthless.
+
+## Known limits
+
+- Two days of payments from one source. Nothing shows how well the model does a month later.
+- The people who published the data made V1 to V28 with PCA, possibly from all rows at once. Then a little
+  information about later payments is already inside the columns.
+- Each payment is judged alone, because the data has no customer number.
+- The score ranks payments. It is not a calibrated probability.
+- The costs are assumptions, not figures from a real business.
+- No login, HTTPS, retraining or watch for drift.

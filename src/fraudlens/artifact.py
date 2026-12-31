@@ -62,8 +62,8 @@ def save_model(result: TrainingResult, dataset: Dataset, source: str, folder: Pa
         "validation_pr_auc": result.validation_pr_auc,
         "test_metrics": asdict(result.test_metrics),
         "curves": {
-            "validation": _curve_summary(result.validation_curve),
-            "test": _curve_summary(result.test_curve),
+            "validation": _curve_summary(result.validation_curve, result.threshold),
+            "test": _curve_summary(result.test_curve, result.threshold),
         },
         "reference": asdict(result.reference),
     }
@@ -71,11 +71,11 @@ def save_model(result: TrainingResult, dataset: Dataset, source: str, folder: Pa
     return target
 
 
-def _curve_summary(curve: ThresholdCurve) -> dict[str, Any]:
+def _curve_summary(curve: ThresholdCurve, threshold: float) -> dict[str, Any]:
     return {
         "rows": curve.row_total,
         "frauds": curve.fraud_total,
-        "points": curve.summary(),
+        "points": curve.summary(threshold),
     }
 
 

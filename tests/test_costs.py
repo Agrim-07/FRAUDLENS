@@ -72,7 +72,7 @@ def test_the_summary_keeps_the_cheapest_point(false_alarm: float, fee: float) ->
     scores = rng.random(5_000) + labels * 0.5
     curve = threshold_curve(labels, scores, rng.random(5_000) * 200)
     policy = CostPolicy(false_alarm, fee)
-    points = curve.summary()
+    points = curve.summary(threshold_in_use=0.5)
     costs = [
         point["missed_amount"]
         + (curve.fraud_total - point["caught"]) * fee
@@ -83,3 +83,13 @@ def test_the_summary_keeps_the_cheapest_point(false_alarm: float, fee: float) ->
     assert len(points) < 300
     assert points[0]["caught"] == 0
     assert points[-1]["caught"] == curve.fraud_total
+
+
+def test_the_summary_keeps_the_threshold_in_use() -> None:
+    rng = np.random.default_rng(3)
+    labels = (rng.random(5_000) < 0.01).astype(int)
+    scores = rng.random(5_000)
+    curve = threshold_curve(labels, scores, np.ones(5_000))
+    for threshold in (0.2, 0.61, 0.987):
+        shown = [p for p in curve.summary(threshold) if p["threshold"] >= threshold][-1]
+        assert shown["false_alarms"] == np.sum((scores >= threshold) & (labels == 0))
