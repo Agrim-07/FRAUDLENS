@@ -131,3 +131,28 @@ def test_a_damaged_model_stops_the_start(
 def test_the_example_in_the_readme_is_valid(client: TestClient) -> None:
     example = Path(__file__).parents[1] / "examples" / "payment.json"
     assert client.post("/v1/score", content=example.read_bytes()).status_code == 200
+
+
+def test_dashboard_page_and_its_files(client: TestClient) -> None:
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "default-src 'self'" in page.headers["Content-Security-Policy"]
+    for name in ("style.css", "dashboard.js", "chart.js", "calculations.js"):
+        assert client.get(f"/static/{name}").status_code == 200
+
+
+def test_files_outside_the_static_folder_stay_private(client: TestClient) -> None:
+    assert client.get("/static/..%2fapi.py").status_code == 404
+    assert client.get("/static/../api.py").status_code == 404
+
+
+def test_threshold_curves_match_the_test_result(client: TestClient) -> None:
+    curves = client.get("/v1/thresholds").json()
+    information = client.get("/v1/model").json()
+    test_part = curves["test"]
+    in_use = [p for p in test_part["points"] if p["threshold"] >= information["threshold"]][-1]
+    assert set(curves) == {"validation", "test"}
+    assert test_part["frauds"] == (
+        information["test_metrics"]["caught"] + information["test_metrics"]["missed"]
+    )
+    assert in_use["caught"] == information["test_metrics"]["caught"]

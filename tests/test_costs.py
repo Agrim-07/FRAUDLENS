@@ -63,3 +63,23 @@ def test_negative_costs_are_refused() -> None:
 def test_different_lengths_are_refused() -> None:
     with pytest.raises(ValueError, match="same length"):
         threshold_curve(LABELS, SCORES[:-1], AMOUNTS)
+
+
+@pytest.mark.parametrize(("false_alarm", "fee"), [(0, 0), (1, 0), (5, 15), (60, 2), (900, 0)])
+def test_the_summary_keeps_the_cheapest_point(false_alarm: float, fee: float) -> None:
+    rng = np.random.default_rng(8)
+    labels = (rng.random(5_000) < 0.02).astype(int)
+    scores = rng.random(5_000) + labels * 0.5
+    curve = threshold_curve(labels, scores, rng.random(5_000) * 200)
+    policy = CostPolicy(false_alarm, fee)
+    points = curve.summary()
+    costs = [
+        point["missed_amount"]
+        + (curve.fraud_total - point["caught"]) * fee
+        + point["false_alarms"] * false_alarm
+        for point in points
+    ]
+    assert min(costs) == pytest.approx(curve.costs(policy).min(), abs=0.01)
+    assert len(points) < 300
+    assert points[0]["caught"] == 0
+    assert points[-1]["caught"] == curve.fraud_total

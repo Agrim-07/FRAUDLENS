@@ -14,6 +14,7 @@ import joblib
 import sklearn
 from sklearn.pipeline import Pipeline
 
+from fraudlens.costs import ThresholdCurve
 from fraudlens.data import Dataset, sha256_of_file
 from fraudlens.errors import ArtifactError
 from fraudlens.features import FEATURES
@@ -60,10 +61,22 @@ def save_model(result: TrainingResult, dataset: Dataset, source: str, folder: Pa
         "cost_policy": asdict(result.policy),
         "validation_pr_auc": result.validation_pr_auc,
         "test_metrics": asdict(result.test_metrics),
+        "curves": {
+            "validation": _curve_summary(result.validation_curve),
+            "test": _curve_summary(result.test_curve),
+        },
         "reference": asdict(result.reference),
     }
     (target / METADATA_FILE).write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     return target
+
+
+def _curve_summary(curve: ThresholdCurve) -> dict[str, Any]:
+    return {
+        "rows": curve.row_total,
+        "frauds": curve.fraud_total,
+        "points": curve.summary(),
+    }
 
 
 def load_model(folder: Path) -> LoadedModel:
@@ -89,7 +102,7 @@ def load_model(folder: Path) -> LoadedModel:
 
 
 def _read_metadata(path: Path) -> dict[str, Any]:
-    required = {"model_sha256", "sklearn_version", "features", "threshold", "reference"}
+    required = {"model_sha256", "sklearn_version", "features", "threshold", "reference", "curves"}
     try:
         metadata = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:

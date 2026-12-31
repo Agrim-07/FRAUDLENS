@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FraudLens dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>FraudLens</h1>
+    <p id="model-line" class="quiet">Loading the model…</p>
+    <p id="synthetic-note" class="note" hidden>
+      This model was trained on <strong>synthetic data</strong>. The numbers show that the tool works.
+      They say nothing about real fraud.
+    </p>
+    <p id="error" class="note" role="alert" hidden></p>
+  </header>
+
+  <form class="controls" id="controls">
+    <label>Data part
+      <select id="part">
+        <option value="validation">Validation (used to choose)</option>
+        <option value="test">Test (only to check)</option>
+      </select>
+    </label>
+    <label>Cost of a false alarm
+      <input id="false-alarm" type="number" min="0" step="any">
+    </label>
+    <label>Fee per missed fraud
+      <input id="missed-fee" type="number" min="0" step="any">
+    </label>
+    <label class="wide">Threshold: <output id="threshold-value"></output>
+      <input id="threshold" type="range" min="0" step="1">
+    </label>
+    <button type="button" id="cheapest">Go to the cheapest</button>
+    <button type="button" id="in-use">Go to the one in use</button>
+  </form>
+
+  <section class="tiles" aria-label="Result at this threshold" aria-live="polite">
+    <div><span>Precision</span><strong id="precision"></strong><small id="precision-note"></small></div>
+    <div><span>Recall</span><strong id="recall"></strong><small id="recall-note"></small></div>
+    <div><span>Total cost</span><strong id="cost"></strong><small id="cost-note"></small></div>
+  </section>
+
+  <section class="card">
+    <h2>Precision and recall</h2>
+    <p class="quiet">Flag more payments and you catch more fraud, but you also block more good customers.</p>
+    <p class="legend"><span class="key first"></span>Precision <span class="key second"></span>Recall</p>
+    <svg id="quality-chart" role="img" aria-label="Precision and recall by number of flagged payments"></svg>
+  </section>
+
+  <section class="card">
+    <h2>Total cost</h2>
+    <p class="quiet">The dashed line is the cost without any model. The curve is cut off where the cost gets much higher than that.</p>
+    <svg id="cost-chart" role="img" aria-label="Total cost by number of flagged payments"></svg>
+  </section>
+
+  <details class="card">
+    <summary>Show the numbers as a table</summary>
+    <div class="scroll"><table>
+      <thead><tr><th>Threshold</th><th>Flagged</th><th>Caught</th><th>False alarms</th>
+        <th>Precision</th><th>Recall</th><th>Cost</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </details>
+  <div id="tooltip" role="presentation" hidden></div>
+</main>
+<script type="module" src="/static/dashboard.js"></script>
+</body>
+</html>

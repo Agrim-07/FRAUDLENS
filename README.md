@@ -10,7 +10,7 @@ Finds suspicious card payments and says **why** each one was flagged, in plain w
 | Train, compare and save models | done |
 | Explain a flag with its top 3 reasons | done |
 | Scoring API | done |
-| Dashboard of precision, recall and cost | next |
+| Dashboard of precision, recall and cost | done |
 | Results on the real dataset | planned |
 
 ## Data
@@ -45,6 +45,7 @@ fraudlens explain models\logistic-7c6b35b576e0 data\synthetic.csv --top 3
 pytest
 ruff check .
 mypy
+node --test tests/test_calculations.mjs   # optional, needs Node.js 20 or newer
 ```
 
 ## Why the split is by time
@@ -101,6 +102,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/score `
 |---|---|
 | `POST /v1/score` | score, threshold, flagged or not, top 3 reasons, model version |
 | `GET /v1/model` | which model runs, the hash of its data and its test results |
+| `GET /v1/thresholds` | caught frauds, false alarms and lost money at each threshold |
 | `GET /health` | `{"status": "ok"}` |
 
 Wrong input gets status 422 and the name of every wrong field. A body over 16 KB gets 413. Text, missing
@@ -108,6 +110,12 @@ or misspelled fields, `NaN` and infinite numbers are refused.
 
 Measured with 1,000 requests one after another on the build machine (logistic model): p50 3.5 ms,
 p95 4.0 ms, p99 4.7 ms.
+
+### Dashboard
+
+Open <http://127.0.0.1:8000> while the server runs. Move the threshold or change the two costs, and see
+precision, recall and total cost change. The validation part is where a threshold is chosen. The test part
+is only there to check the choice: picking the threshold that looks best on the test part would be cheating.
 
 The API has **no login and no HTTPS**. It listens only on your own computer. Do not open it to a network
 without a gateway in front that adds both.

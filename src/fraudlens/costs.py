@@ -49,6 +49,26 @@ class ThresholdCurve:
         """On a tie the first one wins: the highest threshold, which blocks fewest people."""
         return float(self.thresholds[int(np.argmin(self.costs(policy)))])
 
+    def summary(self, extra_points: int = 120) -> list[dict[str, float]]:
+        """A short version for the dashboard that still holds the cheapest point of any policy.
+
+        Lowering the threshold past a genuine payment only adds cost, so a cheapest threshold
+        always sits exactly on a fraud (or flags nothing). Those points are all kept. A few
+        more are spread evenly on a log scale, so that the lines look smooth.
+        """
+        last = len(self.thresholds) - 1
+        on_a_fraud = np.flatnonzero(np.diff(self.caught, prepend=-1) > 0)
+        spread = np.geomspace(1, last, extra_points).astype(int)
+        return [
+            {
+                "threshold": float(self.thresholds[index]),
+                "caught": int(self.caught[index]),
+                "false_alarms": int(self.false_alarms[index]),
+                "missed_amount": round(float(self.missed_amount[index]), 2),
+            }
+            for index in np.union1d(on_a_fraud, spread)
+        ]
+
     def position_of(self, threshold: float) -> int:
         """Index of the point that describes flagging every score >= ``threshold``."""
         return int(np.count_nonzero(self.thresholds >= threshold)) - 1

@@ -28,6 +28,7 @@ class TrainingResult:
     policy: CostPolicy
     validation_pr_auc: dict[str, float]  # every candidate, so the choice can be checked
     test_metrics: Metrics
+    validation_curve: ThresholdCurve
     test_curve: ThresholdCurve
     reference: ReferenceProfile
 
@@ -69,6 +70,7 @@ def train(
             threshold,
             policy,
         ),
+        validation_curve=validation_curve,
         test_curve=_curve(split.test, test_scores),
         reference=ReferenceProfile.from_genuine(build_features(genuine)),
     )

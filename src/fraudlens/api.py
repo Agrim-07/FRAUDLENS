@@ -1,4 +1,6 @@
-"""The scoring API: ``POST /v1/score`` returns score, decision and the top 3 reasons.
+"""The scoring API and the dashboard page.
+
+``POST /v1/score`` returns score, decision and the top 3 reasons.
 
 It has no login, so it listens only on this computer by default (see the README).
 """
@@ -11,14 +13,18 @@ from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import JSONResponse
-from starlette.routing import Route
+from starlette.responses import FileResponse, JSONResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from fraudlens.api_models import DecisionOutput, TransactionInput
 from fraudlens.artifact import load_model
 from fraudlens.scorer import FraudScorer
 
 MAX_BODY_BYTES = 16 * 1024  # a payment needs about 1 KB
+STATIC_FOLDER = Path(__file__).parent / "static"
+# The page may load only its own files: no inline script, no other website, no framing.
+PAGE_POLICY = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 PUBLIC_METADATA = (
     "version",
     "created_at",
@@ -38,8 +44,11 @@ def create_app(model_folder: Path) -> Starlette:
     loaded = load_model(model_folder)
     app = Starlette(
         routes=[
+            Route("/", dashboard),
+            Mount("/static", StaticFiles(directory=STATIC_FOLDER)),
             Route("/health", health),
             Route("/v1/model", model_information),
+            Route("/v1/thresholds", threshold_curves),
             Route("/v1/score", score_transaction, methods=["POST"]),
         ],
         exception_handlers={HTTPException: _http_error, ValidationError: _invalid_input},
@@ -49,6 +58,11 @@ def create_app(model_folder: Path) -> Starlette:
     return app
 
 
+async def dashboard(_request: Request) -> FileResponse:
+    headers = {"Content-Security-Policy": PAGE_POLICY, "X-Content-Type-Options": "nosniff"}
+    return FileResponse(STATIC_FOLDER / "index.html", headers=headers)
+
+
 async def health(_request: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
@@ -56,6 +70,10 @@ async def health(_request: Request) -> JSONResponse:
 async def model_information(request: Request) -> JSONResponse:
     metadata = request.app.state.metadata
     return JSONResponse({name: metadata[name] for name in PUBLIC_METADATA})
+
+
+async def threshold_curves(request: Request) -> JSONResponse:
+    return JSONResponse(request.app.state.metadata["curves"])
 
 
 async def score_transaction(request: Request) -> JSONResponse:
