@@ -98,7 +98,14 @@ def load_model(folder: Path) -> LoadedModel:
         )
     if metadata["features"] != list(FEATURES):
         raise ArtifactError("The model expects other features; train it again")
-    return LoadedModel(joblib.load(model_path), metadata)
+    return LoadedModel(_read_model(model_path), metadata)
+
+
+def _read_model(path: Path) -> Pipeline:
+    try:
+        return joblib.load(path)
+    except Exception as error:  # a file from another NumPy or Python can fail in many ways
+        raise ArtifactError(f"{path} cannot be read here; train the model again") from error
 
 
 def _read_metadata(path: Path) -> dict[str, Any]:

@@ -8,17 +8,20 @@ from pathlib import Path
 import uvicorn
 
 from fraudlens.api import create_app
-from fraudlens.artifact import load_model, save_model
+from fraudlens.artifact import load_model
 from fraudlens.costs import CostPolicy
 from fraudlens.data import load_dataset
 from fraudlens.errors import FraudLensError
+from fraudlens.launcher import HOST, free_port, open_browser_when_ready, ready_model
+from fraudlens.pipeline import train_from_file
 from fraudlens.schema import AMOUNT, LABEL
 from fraudlens.scorer import FraudScorer
 from fraudlens.split import split_by_time
 from fraudlens.synthetic import make_transactions
-from fraudlens.training import TrainingResult, score, train
+from fraudlens.training import TrainingResult, score
 
-DEFAULT_SYNTHETIC = Path("data/synthetic.csv")
+DEFAULT_DATA = Path("data")
+DEFAULT_SYNTHETIC = DEFAULT_DATA / "synthetic.csv"
 DEFAULT_MODELS = Path("models")
 DATA_SOURCES = ("real", "synthetic")
 
@@ -66,9 +69,15 @@ def _build_parser() -> argparse.ArgumentParser:
 
     serve = commands.add_parser("serve", help="start the scoring API")
     serve.add_argument("model", type=Path, help="a model folder, as printed by train")
-    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--host", default=HOST)
     serve.add_argument("--port", type=int, default=8000)
     serve.set_defaults(run=_serve)
+
+    start = commands.add_parser("start", help="do everything: model, server, browser")
+    start.add_argument("--models", type=Path, default=DEFAULT_MODELS)
+    start.add_argument("--data", type=Path, default=DEFAULT_DATA, help="folder of creditcard.csv")
+    start.add_argument("--no-browser", action="store_true")
+    start.set_defaults(run=_start)
     return parser
 
 
@@ -95,9 +104,7 @@ def _describe(options: argparse.Namespace) -> None:
 
 def _train(options: argparse.Namespace) -> None:
     policy = CostPolicy(options.false_alarm_cost, options.missed_fraud_fee)
-    dataset = load_dataset(options.data)
-    result = train(split_by_time(dataset.transactions), policy)
-    folder = save_model(result, dataset, options.source, options.models)
+    result, folder = train_from_file(options.data, options.source, policy, options.models)
     _print_result(result, options.source)
     print(f"Saved to {folder}")
 
@@ -135,3 +142,13 @@ def _explain(options: argparse.Namespace) -> None:
 
 def _serve(options: argparse.Namespace) -> None:
     uvicorn.run(create_app(options.model), host=options.host, port=options.port)
+
+
+def _start(options: argparse.Namespace) -> None:
+    folder = ready_model(options.models, options.data)
+    port = free_port()
+    print(f"Model: {folder.name}")
+    print(f"Dashboard: http://{HOST}:{port}   (stop with Ctrl+C or close this window)")
+    if not options.no_browser:
+        open_browser_when_ready(port)
+    uvicorn.run(create_app(folder), host=HOST, port=port, log_level="warning")

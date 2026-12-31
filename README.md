@@ -21,7 +21,15 @@ Without the file you can make synthetic data with the same columns:
 `fraudlens make-synthetic`, then `fraudlens train data\synthetic.csv --source synthetic`. Results on synthetic data only show
 that the code works. They say nothing about real fraud.
 
-## Run it on Windows
+## Start it with one click (Windows)
+
+Double-click `START_FRAUDLENS.bat`. The first start creates `.venv`, installs the packages (internet needed) and
+trains a model if there is none in `models/`. Then the dashboard opens in the browser. Later starts take a few
+seconds. Close the window to stop it.
+
+You need Python 3.12 or newer from <https://www.python.org/downloads/>.
+
+## Run it by hand
 
 You need Python 3.12 or newer. In PowerShell, inside this folder:
 
