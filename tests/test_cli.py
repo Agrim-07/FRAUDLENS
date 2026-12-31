@@ -27,3 +27,20 @@ def test_expected_errors_are_one_clear_line(
     captured = capsys.readouterr()
     assert captured.err.startswith("Error: File not found")
     assert "Traceback" not in captured.err
+
+
+def test_train_reports_and_saves(
+    tmp_path: Path, transactions_file: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    models = tmp_path / "models"
+    command = ["train", str(transactions_file), "--source", "synthetic", "--models", str(models)]
+    assert main(command) == 0
+    output = capsys.readouterr().out
+    assert "<- chosen" in output
+    assert "Test part (synthetic data)" in output
+    assert len(list(models.iterdir())) == 1
+
+
+def test_train_needs_the_kind_of_data(transactions_file: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["train", str(transactions_file)])

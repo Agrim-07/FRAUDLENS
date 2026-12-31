@@ -1,17 +1,22 @@
-"""Command line: ``fraudlens make-synthetic`` and ``fraudlens describe``."""
+"""Command line of FraudLens: make or check data, and train a model."""
 
 import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from fraudlens.artifact import save_model
+from fraudlens.costs import CostPolicy
 from fraudlens.data import load_dataset
 from fraudlens.errors import FraudLensError
 from fraudlens.schema import AMOUNT, LABEL
 from fraudlens.split import split_by_time
 from fraudlens.synthetic import make_transactions
+from fraudlens.training import TrainingResult, train
 
 DEFAULT_SYNTHETIC = Path("data/synthetic.csv")
+DEFAULT_MODELS = Path("models")
+DATA_SOURCES = ("real", "synthetic")
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -39,6 +44,15 @@ def _build_parser() -> argparse.ArgumentParser:
     describe = commands.add_parser("describe", help="check a file and show its time split")
     describe.add_argument("data", type=Path)
     describe.set_defaults(run=_describe)
+
+    training = commands.add_parser("train", help="train, compare, choose and save a model")
+    training.add_argument("data", type=Path)
+    # No default: a result must never be shown without saying what kind of data made it.
+    training.add_argument("--source", choices=DATA_SOURCES, required=True)
+    training.add_argument("--false-alarm-cost", type=float, default=CostPolicy.false_alarm)
+    training.add_argument("--missed-fraud-fee", type=float, default=CostPolicy.missed_fraud_fee)
+    training.add_argument("--models", type=Path, default=DEFAULT_MODELS)
+    training.set_defaults(run=_train)
     return parser
 
 
@@ -61,3 +75,25 @@ def _describe(options: argparse.Namespace) -> None:
             f"{name:<12}{len(part):>10,}{len(frauds):>9,}"
             f"{len(frauds) / len(part):>10.3%}{frauds[AMOUNT].sum():>15,.2f}"
         )
+
+
+def _train(options: argparse.Namespace) -> None:
+    policy = CostPolicy(options.false_alarm_cost, options.missed_fraud_fee)
+    dataset = load_dataset(options.data)
+    result = train(split_by_time(dataset.transactions), policy)
+    folder = save_model(result, dataset, options.source, options.models)
+    _print_result(result, options.source)
+    print(f"Saved to {folder}")
+
+
+def _print_result(result: TrainingResult, source: str) -> None:
+    print("PR-AUC on the validation part:")
+    for name, value in sorted(result.validation_pr_auc.items(), key=lambda item: -item[1]):
+        print(f"  {name:<24}{value:.3f}{'  <- chosen' if name == result.name else ''}")
+    metrics = result.test_metrics
+    print(f"Test part ({source} data), threshold {result.threshold:.4f}:")
+    interval = f"{metrics.pr_auc_low:.3f}-{metrics.pr_auc_high:.3f}"
+    print(f"  PR-AUC     {metrics.pr_auc:.3f} (95% {interval})")
+    print(f"  Precision  {metrics.precision:.1%} ({metrics.false_alarms} good payments blocked)")
+    print(f"  Recall     {metrics.recall:.1%} ({metrics.caught} caught, {metrics.missed} missed)")
+    print(f"  Cost       {metrics.cost:,.2f} (without a model: {metrics.cost_without_model:,.2f})")

@@ -7,3 +7,7 @@ class FraudLensError(Exception):
 
 class DataError(FraudLensError):
     """The transaction file is missing, unreadable or breaks a rule."""
+
+
+class ArtifactError(FraudLensError):
+    """A saved model is missing, damaged or made with another version."""
