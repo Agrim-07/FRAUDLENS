@@ -49,9 +49,9 @@ def _describe(name: str, value: float, reference: ReferenceProfile) -> str:
 
 
 def _describe_hour(hour: int, reference: ReferenceProfile) -> str:
+    """Hours count from the start of the data file, so the text must not claim a clock time."""
     share = reference.hour_shares[hour]
-    period = f"{hour:02d}:00 and {hour:02d}:59"
-    return f"It was made between {period}, like {share:.1%} of genuine payments."
+    return f"It was made in hour {hour} of the day cycle, like {share:.1%} of genuine payments."
 
 
 def _compare(name: str, value: float, reference: ReferenceProfile) -> str:

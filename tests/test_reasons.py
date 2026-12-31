@@ -59,7 +59,7 @@ def test_anonymised_signals_are_called_that(reference: ReferenceProfile) -> None
 
 def test_hour_sentence(reference: ReferenceProfile) -> None:
     text = _reasons(reference, {HOUR: 1.0}, {HOUR: 3})[0]
-    assert text == "It was made between 03:00 and 03:59, like 0.0% of genuine payments."
+    assert text == "It was made in hour 3 of the day cycle, like 0.0% of genuine payments."
 
 
 def test_profile_survives_saving(transactions: pd.DataFrame) -> None:
