@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+build/
+dist/
+
+# Data and trained models are made on your own computer, never committed
+data/
+models/
+*.csv
+*.joblib
+
+# Editors and local settings
+.idea/
+.vscode/
+.env
