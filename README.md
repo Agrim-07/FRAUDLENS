@@ -9,8 +9,8 @@ Finds suspicious card payments and says **why** each one was flagged, in plain w
 | Load, check, hash and split the data by time | done |
 | Train, compare and save models | done |
 | Explain a flag with its top 3 reasons | done |
-| Scoring API | next |
-| Dashboard of precision, recall and cost | planned |
+| Scoring API | done |
+| Dashboard of precision, recall and cost | next |
 | Results on the real dataset | planned |
 
 ## Data
@@ -86,6 +86,31 @@ equals the textbook Shapley formula. For the boosted trees (150 trees, 2,368 lea
 about 32 ms on the build machine.
 
 A reason describes what the *model* used. It is not proof of fraud and not a cause.
+
+## Scoring API
+
+```powershell
+fraudlens serve models\logistic-7c6b35b576e0
+
+# in a second PowerShell window, in the same folder
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/score `
+  -ContentType "application/json" -InFile examples\payment.json | ConvertTo-Json -Depth 4
+```
+
+| Request | Answer |
+|---|---|
+| `POST /v1/score` | score, threshold, flagged or not, top 3 reasons, model version |
+| `GET /v1/model` | which model runs, the hash of its data and its test results |
+| `GET /health` | `{"status": "ok"}` |
+
+Wrong input gets status 422 and the name of every wrong field. A body over 16 KB gets 413. Text, missing
+or misspelled fields, `NaN` and infinite numbers are refused.
+
+Measured with 1,000 requests one after another on the build machine (logistic model): p50 3.5 ms,
+p95 4.0 ms, p99 4.7 ms.
+
+The API has **no login and no HTTPS**. It listens only on your own computer. Do not open it to a network
+without a gateway in front that adds both.
 
 ## Results
 

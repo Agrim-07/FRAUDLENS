@@ -1,10 +1,13 @@
-"""Command line of FraudLens: make or check data, train a model, explain its flags."""
+"""Command line of FraudLens: make or check data, train, explain flags, start the API."""
 
 import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import uvicorn
+
+from fraudlens.api import create_app
 from fraudlens.artifact import load_model, save_model
 from fraudlens.costs import CostPolicy
 from fraudlens.data import load_dataset
@@ -60,6 +63,12 @@ def _build_parser() -> argparse.ArgumentParser:
     explain.add_argument("data", type=Path)
     explain.add_argument("--top", type=int, default=5)
     explain.set_defaults(run=_explain)
+
+    serve = commands.add_parser("serve", help="start the scoring API")
+    serve.add_argument("model", type=Path, help="a model folder, as printed by train")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.set_defaults(run=_serve)
     return parser
 
 
@@ -122,3 +131,7 @@ def _explain(options: argparse.Namespace) -> None:
         print(f"\n{action}  score {decision.score:.3f}  (it really was: {truth})")
         for reason in decision.reasons:
             print(f"  - {reason.text}")
+
+
+def _serve(options: argparse.Namespace) -> None:
+    uvicorn.run(create_app(options.model), host=options.host, port=options.port)

@@ -14,10 +14,13 @@ dependencies = [
     # Pinned: a saved model only loads safely with the version that made it.
     "scikit-learn==1.9.1",
     "joblib>=1.5",
+    "pydantic>=2.11",
+    "starlette>=1.0",
+    "uvicorn>=0.35",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.12", "mypy>=1.17"]
+dev = ["pytest>=8", "httpx2>=2", "ruff>=0.12", "mypy>=1.17"]
 
 [project.scripts]
 fraudlens = "fraudlens.cli:main"
